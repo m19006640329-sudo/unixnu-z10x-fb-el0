@@ -9,7 +9,9 @@ jobs:
   macos:
     # macOS is required only for the toolchain (iPhoneOS SDK, codesign) and for hdiutil, which
     # mounts the APFS Data seed read-only so the client and its launchd job can be staged into it.
-    runs-on: macos-13
+    # macOS 13 was retired on 2025-12-04 and the arm64 images are unavailable on this account,
+    # so use the x64 image; it still cross-compiles and signs the arm64 iOS binary.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
