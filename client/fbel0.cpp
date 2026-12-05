@@ -14,7 +14,6 @@
 #include <IOKit/IOKitLib.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <mach/mach.h>
-#include <mach/mach_vm.h>
 
 #include <fcntl.h>
 #include <stdarg.h>
