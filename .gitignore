@@ -1,0 +1,6 @@
+owner-data-32.cdr
+*.cdr
+fbel0
+out/
+build/
+__pycache__/

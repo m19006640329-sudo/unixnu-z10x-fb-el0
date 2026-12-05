@@ -1,0 +1,57 @@
+name: build-el0-fb-client
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  macos:
+    # macOS is required only for the toolchain (iPhoneOS SDK, codesign) and for hdiutil, which
+    # mounts the APFS Data seed read-only so the client and its launchd job can be staged into it.
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the packed Data seed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download seed-v1 --pattern owner-data-32.cdr --dir . --clobber
+
+      - name: Build the EL0 client
+        run: |
+          set -eux
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          xcrun --sdk iphoneos clang++ \
+            -target arm64-apple-ios17.0 -isysroot "$SDK" \
+            -O2 -g -Wall -Wextra -fstack-protector-strong \
+            -framework IOKit -framework CoreFoundation \
+            -o fbel0 client/fbel0.cpp
+          codesign --force --sign - --pagesize 4096 --identifier org.unixnu.fbel0 fbel0
+          codesign -dvvv fbel0 2>&1 | tee codesign.txt
+          CDHASH=$(sed -n 's/^CDHash=//p' codesign.txt | head -1)
+          test -n "$CDHASH"
+          echo "$CDHASH" > cdhash.txt
+          file fbel0
+
+      - name: Stage the client into the Data seed
+        run: |
+          set -eux
+          export FBEL0_CDHASH=$(cat cdhash.txt)
+          python3 staging/stage_seed.py \
+            --seed owner-data-32.cdr \
+            --out fbel0-data.cdr \
+            --bin fbel0 \
+            --plist launchd/org.unixnu.fbel0.plist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: el0-fb-client
+          path: |
+            fbel0
+            fbel0-data.cdr
+            fbel0-data.json
+            cdhash.txt
+            codesign.txt
+          retention-days: 7
