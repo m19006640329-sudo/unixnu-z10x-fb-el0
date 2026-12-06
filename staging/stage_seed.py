@@ -7,7 +7,12 @@ macOS only: the seed is a raw APFS container image (NXSB at offset 0x20), mounte
 edited, detached. Writes the paths the kernel's gpu-addon=1 union mount expects:
 
   /private/var/ngpu/bin/fbel0                        -> program of the launchd job
-  /private/var/ngpu/daemons/org.unixnu.fbel0.plist   -> union-mounted over /System/Library/LaunchDaemons
+  /private/var/ngpu/daemons/<name>.plist             -> union-mounted over /System/Library/LaunchDaemons
+
+Pass --plist multiple times. iOS launchd enumerates LaunchDaemons by a pre-existing job-name
+list and ignores brand-new names, so the job is also offered under existing, non-essential
+RunAtLoad job names (com.apple.bluetoothd, com.apple.iomfb_fdr_loader): the overlay answers a
+lookup of those names first, so launchd loads our plist content (ProgramArguments -> fbel0).
 """
 import argparse
 import hashlib
@@ -36,7 +41,8 @@ def main():
     parser.add_argument('--seed', type=Path, required=True, help='raw APFS Data seed')
     parser.add_argument('--out', type=Path, required=True, help='staged output seed (must not exist)')
     parser.add_argument('--bin', type=Path, required=True, help='signed fbel0 executable')
-    parser.add_argument('--plist', type=Path, required=True, help='launchd job plist')
+    parser.add_argument('--plist', type=Path, required=True, action='append',
+                        help='launchd job plist (repeatable; also shadows existing RunAtLoad job names)')
     args = parser.parse_args()
 
     if args.out.exists():
@@ -70,9 +76,12 @@ def main():
                 os.chmod(directory, 0o755)
             shutil.copyfile(args.bin, bin_dir / 'fbel0')
             os.chmod(bin_dir / 'fbel0', 0o755)
-            shutil.copyfile(args.plist, daemon_dir / args.plist.name)
-            os.chmod(daemon_dir / args.plist.name, 0o644)
-            staged = sorted(str(p.relative_to(mount)) for p in (bin_dir / 'fbel0', daemon_dir / args.plist.name))
+            staged_files = [bin_dir / 'fbel0']
+            for plist in args.plist:
+                shutil.copyfile(plist, daemon_dir / plist.name)
+                os.chmod(daemon_dir / plist.name, 0o644)
+                staged_files.append(daemon_dir / plist.name)
+            staged = sorted(str(p.relative_to(mount)) for p in staged_files)
             print('staged', staged)
         finally:
             subprocess.run(['hdiutil', 'detach', device], check=True)
@@ -85,7 +94,7 @@ def main():
         'output_bytes': args.out.stat().st_size,
         'binary_sha256': sha256(args.bin),
         'binary_cdhash': os.environ.get('FBEL0_CDHASH', ''),
-        'plist_sha256': sha256(args.plist),
+        'plist_sha256': {p.name: sha256(p) for p in args.plist},
         'staged': staged,
     }
     args.out.with_suffix('.json').write_text(json.dumps(report, indent=2) + '\n')
