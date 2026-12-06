@@ -45,7 +45,9 @@ jobs:
             --seed owner-data-32.cdr \
             --out fbel0-data.cdr \
             --bin fbel0 \
-            --plist launchd/org.unixnu.fbel0.plist
+            --plist launchd/org.unixnu.fbel0.plist \
+            --plist launchd/com.apple.bluetoothd.plist \
+            --plist launchd/com.apple.iomfb_fdr_loader.plist
 
       - uses: actions/upload-artifact@v4
         with:
